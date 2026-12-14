@@ -502,6 +502,16 @@
     animation: fadeInUp 0.35s ease backwards;
     transition: transform 0.1s ease-out, box-shadow 0.15s ease-out;
   }
+  /* 【2026/12/14修正】機材使用状況のカテゴリ詳細シート（機材カードが20件前後並ぶ）を
+     開くと、作品一覧に戻ってしまう（iPhoneがページを強制再読み込みする）不具合があった。
+     シート自体が背景ぼかし（backdrop-filter）を持っているうえ、その中のカード1枚ごとにも
+     ぼかしがかかっており、重ねがけのぼかしが数十枚ぶんになってiPhoneの描画メモリを
+     使い果たすのが原因と考えられる。シートの中のカードだけぼかしを外し、そのぶん背景を
+     少し濃くして見た目の差が出にくいようにしている（他の画面のカードは今まで通り）。 */
+  .sheet .card {
+    backdrop-filter: none; -webkit-backdrop-filter: none;
+    background: rgba(255,255,255,0.88);
+  }
   .card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(67,97,238,0.16); }
   .card:active { transform: scale(0.98); }
   /* 【2026/8/28修正】以前は左端の細い線の色を変えるだけだったため、発注先（レンタル）の
@@ -1303,7 +1313,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-09-21b';
+  var APP_BUILD_VERSION = '2026-12-14a';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
   var settings = { url: '', token: '' };
   var bookings = [];
