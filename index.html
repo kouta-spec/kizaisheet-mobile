@@ -1336,7 +1336,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14n';
+  var APP_BUILD_VERSION = '2026-12-14o';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加】iPhoneがタップのクリックを取り消してしまう問題の補完 ----------
@@ -4697,6 +4697,50 @@
     if (el) el.classList.remove('show');
   }
 
+  // 【2026/12/14追加】保存を「裏で進める」ための共通部品。
+  // 以前は、保存の通信が終わるまで「更新中…」の画面で待たせていた（サーバーの保存処理に
+  // 数秒〜10秒以上かかるため、体感がとても遅かった）。今は、保存ボタンを押したらすぐに
+  // フォームを閉じ、上部のバナーに「保存中…」を出して、結果は届いたらバナーで知らせる。
+  //   ・成功: 今まで通り「保存しました」（重複があれば警告と「元に戻す」）をバナーに出す。
+  //   ・重複: 重複の警告バナーは今まで通り出る（保存そのものは重複があっても実行される
+  //           仕組みで、警告が保存の「あと」に分かるのは以前と同じ）。
+  //   ・失敗: 入力した内容を保ったままフォームを開き直し、エラーを出す。
+  // 保存中にもう一度保存ボタンを押す（サーバー側の保存どうしがぶつかる）ことは防ぐ。
+  var savePending_ = false;
+  function showSavePendingBanner_(text) {
+    showBanner('⏳ ' + text + '（結果がこのバナーに出ます。保存が終わるまでアプリを閉じないでください）', 'info');
+  }
+  // 失敗のとき、元の画面を再び隠してから、フォームを開き直すための下ごしらえ。
+  function hideUnderlyingSheetsForFormReopen_() {
+    hideProjectDetailOverlay_();
+    document.getElementById('equipment-detail-overlay').classList.remove('show');
+    openEquipmentDetailCategory = null;
+  }
+  function reopenEditFormAfterFailure_(origBooking, vals, returnAction, message) {
+    hideUnderlyingSheetsForFormReopen_();
+    openEditForm(origBooking);
+    formReturnAction = returnAction || null;
+    populateProjectSelect(vals.project);
+    var cat = findCategoryForEquipment(vals.equipment);
+    document.getElementById('f-category').value = cat;
+    populateEquipmentSelect(cat, vals.equipment);
+    document.getElementById('f-quantity').value = vals.quantity === undefined ? '' : (vals.quantity || '');
+    populateSupplierSelect(vals.supplier || '');
+    document.getElementById('f-start').value = toDateInputValue(vals.startDate);
+    document.getElementById('f-end').value = toDateInputValue(vals.endDate);
+    document.getElementById('f-note').value = vals.note || '';
+    showFormError(message);
+  }
+  function reopenAddFormAfterFailure_(project, savedRows, returnAction, message) {
+    hideUnderlyingSheetsForFormReopen_();
+    openAddForm();
+    formReturnAction = returnAction || null;
+    populateProjectSelect(project);
+    selectedEquipmentRows = savedRows;
+    renderSelectedEquipmentList();
+    showFormError(message);
+  }
+
   function submitForm() {
     var projectSel = document.getElementById('f-project').value;
     var project = (projectSel === PROJECT_CUSTOM_VALUE)
@@ -4749,33 +4793,57 @@
       note: note
     };
 
-    showLoading('更新中...');
+    if (savePending_) {
+      showFormError('前の保存がまだ終わっていません。バナーに結果が出るまで、少しお待ちください。');
+      return;
+    }
+
+    // 【2026/12/14変更】保存の通信を待たずにフォームを閉じ、結果は裏で受け取る。
+    // 手元のbookings配列の該当行は、サーバーに送るのと同じ内容にすぐ書き換えておく
+    // （失敗したときは、控えておいた元の内容に戻す）。
+    var editedRow = editingRow;
+    var target = null;
+    for (var bi = 0; bi < bookings.length; bi++) {
+      if (bookings[bi].row === editedRow) { target = bookings[bi]; break; }
+    }
+    var before = target ? Object.assign({}, target) : null;
+    var origForReopen = before || snapshotForUndo || { row: editedRow, project: project, equipment: equipment,
+      quantity: quantity, supplier: supplier, startDate: start, endDate: end, note: note };
+    var attempted = { project: project, equipment: equipment, quantity: quantity, supplier: supplier,
+      startDate: start, endDate: end, note: note };
+    if (target) {
+      target.project = project;
+      target.equipment = equipment;
+      target.quantity = quantity ? Number(quantity) : '';
+      target.supplier = supplier;
+      target.startDate = start;
+      target.endDate = end;
+      target.note = note;
+    }
+    function rollbackLocal_() {
+      if (target && before) {
+        Object.keys(before).forEach(function (k) { target[k] = before[k]; });
+      }
+      renderCurrentView();
+    }
+    function failWith_(message) {
+      savePending_ = false;
+      rollbackLocal_();
+      showBanner('⚠ 保存できませんでした。' + message + '（入力した内容はフォームに残してあります）', 'error');
+      reopenEditFormAfterFailure_(origForReopen, attempted, returnAction, message);
+    }
+
+    savePending_ = true;
+    var returnAction = formReturnAction;
+    closeForm();
+    renderCurrentView();
+    showSavePendingBanner_('保存中...');
     apiPost(body).then(function (res) {
       if (!res.ok) {
-        hideLoading();
-        showFormError(res.error || '保存に失敗しました');
+        failWith_(res.error || '保存に失敗しました');
         return;
       }
-      // 【2026/9/2速度改善】以前はここでrefreshBookings（機材一覧全体の再取得）が
-      // 終わるのを待ってからでないと画面を閉じられず、これが保存の体感速度を
-      // 大きく損なっていた。サーバーに送った内容（body）がそのまま保存された
-      // ことは分かっているので、再取得を待たずに、手元のbookings配列の該当行を
-      // その場で書き換えてから画面を閉じる。実際の再取得は裏側で行う。
-      var target = null;
-      for (var bi = 0; bi < bookings.length; bi++) {
-        if (bookings[bi].row === editingRow) { target = bookings[bi]; break; }
-      }
-      if (target) {
-        target.project = project;
-        target.equipment = equipment;
-        target.quantity = quantity ? Number(quantity) : '';
-        target.supplier = supplier;
-        target.startDate = start;
-        target.endDate = end;
-        target.note = note;
-      }
-      hideLoading();
-      closeForm();
+      savePending_ = false;
       setOverlapStateFromAuthoritative_(res);
       // 【2026/8/30追加】更新前の内容（同じ行番号に書き戻すだけのupdateBooking）を
       // 「修正前に戻す」ボタンの復元データとして渡す。誤って他の作品・機材の
@@ -4799,11 +4867,9 @@
         showUndoEditBanner_(restoreBody, res.message || '保存しました。', 'info');
       }
       // 他の人が同時に編集している場合などに備え、正式なデータには裏側で揃える
-      // （画面はすでに更新済みなので、この完了を待たせない）。
       refreshBookings(true);
     }).catch(function (err) {
-      hideLoading();
-      showFormError('通信エラー: ' + err.message);
+      failWith_('通信エラー: ' + err.message);
     });
   }
 
@@ -4846,11 +4912,22 @@
       };
     });
 
-    showLoading('登録中...（' + total + '件）');
+    if (savePending_) {
+      showFormError('前の保存がまだ終わっていません。バナーに結果が出るまで、少しお待ちください。');
+      return;
+    }
+    // 【2026/12/14変更】編集と同じく、通信を待たずにフォームを閉じ、結果は裏で受け取る。
+    // 失敗したときは、リストの内容ごとフォームを開き直す。
+    var savedRows = selectedEquipmentRows.slice();
+    var returnAction = formReturnAction;
+    savePending_ = true;
+    closeForm();
+    showSavePendingBanner_('登録中...（' + total + '件）');
     apiPost({ action: 'addBookingsBatch', project: project, items: items }).then(function (res) {
       if (!res.ok) {
-        hideLoading();
-        showFormError(res.error || '保存に失敗しました');
+        savePending_ = false;
+        showBanner('⚠ 保存できませんでした。' + (res.error || '保存に失敗しました') + '（入力した内容はフォームに残してあります）', 'error');
+        reopenAddFormAfterFailure_(project, savedRows, returnAction, res.error || '保存に失敗しました');
         return;
       }
       var results = res.results || [];
@@ -4859,21 +4936,18 @@
         return r.equipment + '：' + (r.error || '保存に失敗しました');
       });
       if (successCount === 0) {
-        hideLoading();
-        showFormError(errorMessages.join('\n') || '保存に失敗しました');
+        savePending_ = false;
+        var failText = errorMessages.join('\n') || '保存に失敗しました';
+        showBanner('⚠ 保存できませんでした。\n' + failText, 'error');
+        reopenAddFormAfterFailure_(project, savedRows, returnAction, failText);
         return;
       }
-      // 【2026/9/2速度改善】以前はここでrefreshBookings（機材一覧全体の再取得）が
-      // 終わるのを待ってから画面を閉じており、これが「登録に約15秒」という体感の
-      // 待ち時間の主な原因になっていた（保存の通信＋再取得の通信、あわせて2回分の
-      // 待ち時間になっていた）。サーバーからの保存結果（res.results、行番号つき）
-      // だけで画面を閉じるのに必要な情報はすべて揃っているため、再取得を待たず、
-      // 保存に成功した内容をその場で手元のbookings配列にそのまま追加してから
-      // 画面を閉じる（サーバーに送ったのと同じ内容なので、再取得結果と食い違う
-      // ことはない）。実際の再取得（他の人の追加分なども拾う）は裏側で行う。
+      savePending_ = false;
+      // 保存に成功した内容を、手元のbookings配列にそのまま追加する（サーバーに送った
+      // のと同じ内容なので、再取得結果と食い違うことはない）。実際の再取得は裏側で行う。
       results.forEach(function (r, i) {
         if (!r.ok) return;
-        var src = selectedEquipmentRows[i];
+        var src = savedRows[i];
         bookings.push({
           row: r.row,
           project: project,
@@ -4887,8 +4961,7 @@
           price: ''
         });
       });
-      hideLoading();
-      closeForm();
+      renderCurrentView();
       setOverlapStateFromAuthoritative_(res);
       var messages = [successCount + '/' + total + '件を登録しました。'];
       if (res.overlap) {
@@ -4901,11 +4974,11 @@
       showBanner(messages.join('\n\n'), hasIssue ? 'warn' : 'info', extractOverlapEquipmentNames(res.overlapMessage || ''));
       if (!hasIssue) scheduleBannerAutoHide_(4000);
       // 他の人が同時に追加している場合などに備え、正式なデータには裏側で揃える
-      // （画面はすでに更新済みなので、この完了を待たせない）。
       refreshBookings(true);
     }).catch(function (err) {
-      hideLoading();
-      showFormError('通信エラー: ' + err.message);
+      savePending_ = false;
+      showBanner('⚠ 保存できませんでした。通信エラー: ' + err.message + '（入力した内容はフォームに残してあります）', 'error');
+      reopenAddFormAfterFailure_(project, savedRows, returnAction, '通信エラー: ' + err.message);
     });
   }
 
