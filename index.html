@@ -1315,7 +1315,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14d';
+  var APP_BUILD_VERSION = '2026-12-14e';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
   var settings = { url: '', token: '' };
   var bookings = [];
@@ -4066,7 +4066,13 @@
     populateEquipmentSelect(cat, equipmentName);
     document.getElementById('f-start').value = toDateInputValue(dateStr);
     document.getElementById('f-end').value = toDateInputValue(dateStr);
-    selectedEquipmentRows = [{ equipment: equipmentName, quantity: '', supplier: '', startDate: dateStr, endDate: dateStr, note: '' }];
+    // 【2026/12/14修正】以前はここで、タップした日だけの予約をすでに「リストに追加」済みの
+    // 状態にしていたため、日程を選び直して改めて「リストに追加」すると、同じ機材が
+    // 2件（最初の1日だけの予約＋あとから追加した予約）入ってしまい、重複していた。
+    // 日程を確定する前に予約が入ってしまわないよう、リストは空のままにして、機材名・
+    // 開始日・終了日だけを上のフォームに入れておく（日程を決めて「リストに追加」を
+    // 押したときに初めて1件入る）。
+    selectedEquipmentRows = [];
     renderSelectedEquipmentList();
     showFormMiniCalendar_(equipmentName, dateStr);
   }

@@ -190,7 +190,7 @@
 // ボタン・使用状況カレンダーのボタンを非表示にし、背景のガントチャートが薄く
 // 透けて見える簡易表示にした。作品一覧から開く通常の編集フォームはこれまで通り
 // 全項目・不透明のまま（index.html更新）。あわせてキャッシュ名も上げる。
-const CACHE_NAME = 'kizai-mobile-v38';
+const CACHE_NAME = 'kizai-mobile-v39';
 const APP_SHELL = [
   './',
   './index.html',
