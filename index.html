@@ -1316,7 +1316,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14l';
+  var APP_BUILD_VERSION = '2026-12-14m';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加】iPhoneがタップのクリックを取り消してしまう問題の補完 ----------
@@ -5414,6 +5414,8 @@
     loadCachedProjectList();
     loadCachedBookings();
     loadCachedGanttData();
+    // 前回の取得から間もなく、端末に保存済みのデータで表示できるときは、通信を省く。
+    if (dataLoaded.bookings && dataLoaded.equipment && isRecentlyRefreshed_()) return;
     refreshAllData(true);
   }
 
@@ -5424,6 +5426,24 @@
   // 【2026/9/2追加】「更新」ボタンから呼ぶときはsilent=falseにして、ローディング表示と
   // 完了メッセージを出す（起動時の裏取得や自動再取得ではsilent=trueのまま、今まで通り
   // 何も表示しない）。
+  // 【2026/12/14追加】起動時・アプリに戻ったときの自動更新（裏側のデータ取得）は、
+  // 前回うまく取得できてから数分以内なら省く。サーバー（Apps Script）の応答に10秒以上
+  // かかることがあり、その間は通信待ちが続くため、短時間にアプリを開き直すたびに
+  // 毎回待つのをやめる。前回の内容はすでに端末に保存してあり、画面にはすぐ出る。
+  // 他の人がPC側で編集した内容は、数分以内に自動で反映されるか、右上の更新ボタン
+  // （🔄）でいつでも取り込める。
+  var AUTO_REFRESH_MIN_INTERVAL_MS = 3 * 60 * 1000;
+  var LAST_REFRESH_KEY = 'kizai_mobile_last_refresh_at_v1';
+  function isRecentlyRefreshed_() {
+    try {
+      var t = Number(localStorage.getItem(LAST_REFRESH_KEY));
+      return !!t && (Date.now() - t) >= 0 && (Date.now() - t) < AUTO_REFRESH_MIN_INTERVAL_MS;
+    } catch (e) { return false; }
+  }
+  function markRefreshedNow_() {
+    try { localStorage.setItem(LAST_REFRESH_KEY, String(Date.now())); } catch (e) { /* 無視 */ }
+  }
+
   function refreshAllData(silent) {
     if (!silent) showLoading('最新のデータを取得中...');
     return apiGet('initData', { sinceDays: 400 }).then(function (res) {
@@ -5433,6 +5453,7 @@
         if (!silent) showBanner('データの取得に失敗しました: ' + res.error, 'error');
         return;
       }
+      markRefreshedNow_();
       // 【2026/12/14追加】裏側の自動更新（起動直後・アプリに戻ったとき）で、前回保存した
       // データと全く同じ内容が届いた場合は、一覧の描き直しとlocalStorageへの大きな
       // 書き込み（iPhoneでは同期処理で画面が固まりやすい）を省く。これらの処理が走って
@@ -5545,6 +5566,7 @@
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
     if (!hasSettings() || !dataLoaded.bookings) return;
+    if (isRecentlyRefreshed_()) return;
     refreshAllData(true);
   });
   document.getElementById('settings-cancel').addEventListener('click', closeSettings);
