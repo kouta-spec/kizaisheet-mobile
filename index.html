@@ -1315,7 +1315,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14f-diag';
+  var APP_BUILD_VERSION = '2026-12-14g-diag';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加・一時的な診断機能】タップが効かない時間の原因調べ ----------
@@ -1361,30 +1361,64 @@
       lastTick = now;
     }, 100);
 
-    var touchAt = 0, touchTarget = '', lostTimer = null;
-    function describe(el) {
-      if (!el || !el.className) return el && el.tagName ? el.tagName.toLowerCase() : '?';
-      return (el.tagName || '').toLowerCase() + '.' + String(el.className).split(' ')[0];
+    // タップが「画面を指でなぞった（スクロール）」ではなく「その場で軽く押した」のに
+    // 反応（click）が来なかった場合だけを「タップ不発」として記録する。あわせて、
+    // 指を離す前に押した場所の部品が作り直されて消えていないか（isConnected）、
+    // 押した直前1秒間に画面の部品がいくつ作り直されたか（DOM変更）、iPhone側が
+    // タップをキャンセルしていないか（pointercancel／touchcancel）、スクロールが
+    // 同時に動いていないか、も一緒に残す。
+    var domChanges = 0, domChangeLog = [];
+    try {
+      new MutationObserver(function (list) {
+        var now = performance.now();
+        domChanges += list.length;
+        domChangeLog.push([now, list.length]);
+        while (domChangeLog.length && now - domChangeLog[0][0] > 1000) domChangeLog.shift();
+      }).observe(document.body || document.documentElement, { childList: true, subtree: true });
+    } catch (e) { /* 無視 */ }
+    function recentDomChanges() {
+      var now = performance.now(), n = 0;
+      domChangeLog.forEach(function (x) { if (now - x[0] <= 1000) n += x[1]; });
+      return n;
     }
+    function describe(el) {
+      if (!el) return '?';
+      var cls = el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '';
+      return (el.tagName || '').toLowerCase() + cls;
+    }
+    var tp = null, scrolledDuringTouch = false, cancelNote = '', lostTimer = null;
+    window.addEventListener('scroll', function () { scrolledDuringTouch = true; }, true);
     document.addEventListener('touchstart', function (e) {
-      touchAt = performance.now();
-      touchTarget = describe(e.target);
+      var t = e.touches[0];
+      scrolledDuringTouch = false; cancelNote = '';
+      tp = { at: performance.now(), x: t.clientX, y: t.clientY, target: e.target,
+             name: describe(e.target), domBefore: recentDomChanges(), moved: 0 };
     }, true);
+    document.addEventListener('touchmove', function (e) {
+      if (!tp) return;
+      var t = e.touches[0];
+      tp.moved = Math.max(tp.moved, Math.abs(t.clientX - tp.x) + Math.abs(t.clientY - tp.y));
+    }, true);
+    document.addEventListener('pointercancel', function () { cancelNote += ' pointercancel'; }, true);
+    document.addEventListener('touchcancel', function () { cancelNote += ' touchcancel'; }, true);
     document.addEventListener('touchend', function () {
-      var at = touchAt, target = touchTarget;
+      var info = tp; tp = null;
+      if (!info) return;
+      var held = performance.now() - info.at;
+      if (info.moved > 10 || held > 600) return; // なぞった／長押しは対象外
+      var connected = info.target && info.target.isConnected;
+      var domNow = recentDomChanges();
+      var scrolled = scrolledDuringTouch;
+      var note = cancelNote;
       if (lostTimer) clearTimeout(lostTimer);
       lostTimer = setTimeout(function () {
         lostTimer = null;
-        dbgLog_('タップ不発? ' + target);
-      }, 900);
-      touchAt = at;
+        dbgLog_('タップ不発 ' + info.name + (connected ? '' : ' [部品が消えた]') +
+          ' DOM変更' + info.domBefore + '→' + domNow + (scrolled ? ' [スクロール中]' : '') + note);
+      }, 700);
     }, true);
     document.addEventListener('click', function (e) {
       if (lostTimer) { clearTimeout(lostTimer); lostTimer = null; }
-      if (touchAt) {
-        var d = performance.now() - touchAt;
-        if (d > 350) dbgLog_('タップ遅延 ' + Math.round(d) + 'ms ' + describe(e.target));
-      }
     }, true);
     document.addEventListener('visibilitychange', function () {
       dbgLog_('画面 ' + document.visibilityState);
