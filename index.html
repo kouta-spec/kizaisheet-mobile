@@ -595,6 +595,12 @@
     margin-top: 8px; padding: 9px 12px; border-radius: 10px;
     font-size: 13px; font-weight: 700; line-height: 1.5; text-align: center;
   }
+  .form-mc-mode { display: flex; gap: 8px; margin-top: 8px; }
+  .form-mc-mode button {
+    flex: 1; padding: 9px 6px; border-radius: 10px; border: 2px solid var(--border);
+    background: white; color: var(--sub); font-size: 13px; font-weight: 800; cursor: pointer;
+  }
+  .form-mc-mode button.active { border-color: var(--blue); background: var(--blue); color: white; }
   .form-mc-hint-box.state-start { background: #e8ecfe; color: var(--blue-dark); }
   .form-mc-hint-box.state-end { background: #fff2da; color: #a35a00; }
   .form-mc-hint-box.state-done { background: #dcf7ec; color: #0b8f61; }
@@ -635,7 +641,9 @@
      終了日（と、その間の日）を示す色。既存の「予約あり（赤）」「重複（縞模様）」とは
      別の色（青系）にして、見分けやすくしている。 */
   .mc-cell.mc-select-endpoint { background: var(--blue); color: white; font-weight: 800; box-shadow: 0 0 0 2px var(--blue-dark) inset; }
-  .mc-cell.mc-select-range { background: var(--tint2); color: var(--blue-dark); font-weight: 700; }
+  /* 【2026/12/14修正】開始日と終了日の間の日も、開始日・終了日と同じ青で塗りつぶす
+     （以前は薄い青だった）。両端の日だけは、内側に縁取りの線を残して見分けられる。 */
+  .mc-cell.mc-select-range { background: var(--blue); color: white; font-weight: 800; }
   /* 【2026/8/29追加】機材重複修正のために編集フォームを開いたとき、直そうとしている
      重複日（.mc-overlapの縞模様）が「選択中の期間」の青い塗りつぶしで隠れてしまわない
      ようにするための、輪郭線だけの重ね表示。背景はmc-overlap側（縞模様）をそのまま
@@ -732,6 +740,11 @@
     transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
     box-shadow: 0 -10px 40px rgba(67,97,238,0.2);
   }
+  /* 【2026/12/14追加】予約フォームや詳細シートが左右にも動いてしまう（横にずらせる）
+     のを止める。シートの中では上下のスクロールだけにする。 */
+  .sheet { overflow-x: hidden; overscroll-behavior-x: none; }
+  html { overflow-x: hidden; overscroll-behavior-x: none; }
+  body { overflow-x: clip; }
   .sheet-overlay.show .sheet { transform: translateY(0); }
   /* 【2026/9/21追加】ガントチャートの棒をタップして開く編集フォームは、日付を
      ちょっと直すだけの「クイック編集」として使われることが多いため、通常の編集
@@ -1172,6 +1185,13 @@
         <span id="form-mc-target-text"></span>
         <button type="button" id="form-mc-target-exit-btn">✕ やめる</button>
       </div>
+      <!-- 【2026/12/14追加】今タップすると変わるのが開始日か終了日かを、はっきり選べる
+           ようにするボタン。終了日だけ変えたいときに、離れた月にある開始日を
+           タップしてしまわないようにする。 -->
+      <div class="form-mc-mode" id="form-mc-mode">
+        <button type="button" data-mode="start">開始日を選ぶ</button>
+        <button type="button" data-mode="end">終了日を選ぶ</button>
+      </div>
       <div class="mini-cal" id="form-mini-cal" style="margin-top:6px; padding-top:0; border-top:none;">
         <div class="mini-cal-nav">
           <button type="button" class="mc-prev" id="form-mc-prev">‹</button>
@@ -1316,7 +1336,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14m';
+  var APP_BUILD_VERSION = '2026-12-14n';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加】iPhoneがタップのクリックを取り消してしまう問題の補完 ----------
@@ -1512,6 +1532,7 @@
   // 予約状況を見ながら日付をタップして開始日・終了日を選べる）の表示状態。
   var formCalYear = null, formCalMonth = null; // 現在表示中の年・月（nullなら未初期化）
   var formCalRangeStart = null; // 1回目のタップで選んだ開始日（"YYYY/MM/DD"）。2回目のタップ待ちのときだけ値が入る。
+  var formCalMode = null; // 'start'（次のタップで開始日が変わる）／'end'（終了日が変わる）／null（自動：日付が両方あれば終了日）
   // 【2026/9/2追加】このミニカレンダーが今どの日付を編集対象にしているか。
   // null＝フォーム上部（これから「リストに追加」する、まだ未追加のペンディング項目）が対象。
   // 数値＝selectedEquipmentRows[その番号]（すでにリストに追加済みの項目）を選び直し中。
@@ -3770,7 +3791,7 @@
       // 【2026/9/2追加】案内帯（リストの項目を選び直し中の表示）も、親ごと隠れて
       // 見た目には影響しないとはいえ、状態としてきちんと消しておく。
       document.getElementById('form-mc-target-banner').style.display = 'none';
-      formCalRangeStart = null;
+      formCalRangeStart = null; formCalMode = null;
       formCalYear = null;
       formCalMonth = null;
       return;
@@ -3783,7 +3804,7 @@
     var now = new Date();
     formCalYear = base ? base.y : now.getFullYear();
     formCalMonth = base ? base.m : now.getMonth();
-    formCalRangeStart = null;
+    formCalRangeStart = null; formCalMode = null;
     renderFormMiniCalendarMonth_(equipmentName);
   }
 
@@ -3798,7 +3819,7 @@
     var row = selectedEquipmentRows[idx];
     if (!row || !row.equipment) return;
     miniCalTargetRowIndex = idx;
-    formCalRangeStart = null;
+    formCalRangeStart = null; formCalMode = null;
     var base = row.startDate ? parseSlashDateParts_(row.startDate) : null;
     var now = new Date();
     formCalYear = base ? base.y : now.getFullYear();
@@ -4007,15 +4028,20 @@
 
     // 【2026/8/29追加】次に何をすればいいか一目で分かるよう、状態ごとに色と
     // 絵文字を変える（開始日待ち＝青、終了日待ち＝オレンジ、選択完了＝緑）。
-    if (formCalRangeStart) {
-      hintEl.className = 'form-mc-hint-box state-end';
-      hintEl.textContent = '👉 次は終了日をタップしてください（開始日: ' + formCalRangeStart + '〜。同じ日でもOK）';
-    } else if (startVal && endVal) {
-      hintEl.className = 'form-mc-hint-box state-done';
-      hintEl.textContent = '✅ 選択中：' + startVal + '〜' + endVal + '（別の日をタップすると選び直せます）';
+    var activeMode = formCalMode || ((startVal && endVal) ? 'end' : 'start');
+    Array.prototype.forEach.call(document.querySelectorAll('#form-mc-mode button'), function (btn) {
+      btn.classList.toggle('active', btn.getAttribute('data-mode') === activeMode);
+    });
+    if (activeMode === 'end' && startVal) {
+      hintEl.className = 'form-mc-hint-box ' + (endVal ? 'state-done' : 'state-end');
+      hintEl.textContent = endVal
+        ? '✅ ' + startVal + '〜' + endVal + '　終了日を変えるには、新しい終了日をタップ（開始日を変えるときは上の「開始日を選ぶ」）'
+        : '👉 終了日をタップしてください（開始日: ' + startVal + '〜。同じ日でもOK）';
     } else {
       hintEl.className = 'form-mc-hint-box state-start';
-      hintEl.textContent = '👆 開始日をタップしてください';
+      hintEl.textContent = (startVal && endVal)
+        ? '👆 新しい開始日をタップしてください（現在: ' + startVal + '〜' + endVal + '）'
+        : '👆 開始日をタップしてください';
     }
   }
 
@@ -4030,22 +4056,36 @@
     // 済みの項目を選び直し中の）場合は、その項目のstartDate/endDateに直接書き込む。
     // それ以外（通常どおり）はこれまで通りフォーム上部のf-start/f-endに書き込む。
     var targetRow = (miniCalTargetRowIndex !== null) ? selectedEquipmentRows[miniCalTargetRowIndex] : null;
-    if (!formCalRangeStart || dateStr < formCalRangeStart) {
-      formCalRangeStart = dateStr;
-      if (targetRow) {
-        targetRow.startDate = dateStr;
-        targetRow.endDate = dateStr;
-      } else {
-        document.getElementById('f-start').value = toDateInputValue(dateStr);
-        document.getElementById('f-end').value = toDateInputValue(dateStr);
-      }
+    // 【2026/12/14変更】以前は、開始日・終了日が両方入っている状態でどこかをタップすると、
+    // 必ず「新しい開始日」として扱われていた（終了日だけ変えたいのに、何か月も前の開始日を
+    // 選び直すことになっていた）。今は「開始日を選ぶ／終了日を選ぶ」のどちらのモードかに
+    // 従って、そのモードの日付だけを変える。日付が両方入っているときは「終了日」モードから
+    // 始まる。開始日を選んだら、自動で「終了日」モードに切り替わる。
+    var curStart = targetRow ? (targetRow.startDate || '') : fromDateInputValue(document.getElementById('f-start').value);
+    var curEnd = targetRow ? (targetRow.endDate || '') : fromDateInputValue(document.getElementById('f-end').value);
+    var mode = formCalMode || ((curStart && curEnd) ? 'end' : 'start');
+    var newStart = curStart, newEnd = curEnd;
+    if (mode === 'start' || !curStart) {
+      newStart = dateStr;
+      if (!curEnd || curEnd < dateStr) newEnd = dateStr; // 終了日が開始日より前になる場合だけ、終了日も合わせる
+      formCalMode = 'end';
     } else {
-      if (targetRow) {
-        targetRow.endDate = dateStr;
+      if (dateStr < curStart) {
+        // 開始日より前の日をタップした場合は、そこを新しい開始日（1日だけ）として選び直す
+        newStart = dateStr;
+        newEnd = dateStr;
       } else {
-        document.getElementById('f-end').value = toDateInputValue(dateStr);
+        newEnd = dateStr;
       }
-      formCalRangeStart = null;
+      formCalMode = 'end';
+    }
+    formCalRangeStart = null;
+    if (targetRow) {
+      targetRow.startDate = newStart;
+      targetRow.endDate = newEnd;
+    } else {
+      document.getElementById('f-start').value = toDateInputValue(newStart);
+      document.getElementById('f-end').value = toDateInputValue(newEnd);
     }
     var equipmentName = targetRow ? targetRow.equipment : getSelectedEquipmentName_();
     renderFormMiniCalendarMonth_(equipmentName);
@@ -4191,7 +4231,7 @@
     // 「使用状況を見ながら日付を選び直す」ボタンだけを表示する。
     document.getElementById('form-mini-cal-field').style.display = 'none';
     document.getElementById('form-mc-target-banner').style.display = 'none';
-    formCalRangeStart = null;
+    formCalRangeStart = null; formCalMode = null;
     formCalYear = null;
     formCalMonth = null;
     miniCalTargetRowIndex = null;
@@ -5634,6 +5674,14 @@
     if (!val) { showFormMiniCalendar_('', ''); return; }
     showFormMiniCalendar_(val, fromDateInputValue(document.getElementById('f-start').value));
   });
+  Array.prototype.forEach.call(document.querySelectorAll('#form-mc-mode button'), function (btn) {
+    btn.addEventListener('click', function (e) {
+      e.stopPropagation();
+      formCalMode = btn.getAttribute('data-mode');
+      var tr = (miniCalTargetRowIndex !== null) ? selectedEquipmentRows[miniCalTargetRowIndex] : null;
+      renderFormMiniCalendarMonth_(tr ? tr.equipment : getSelectedEquipmentName_());
+    });
+  });
   document.getElementById('form-mc-prev').addEventListener('click', function (e) {
     e.stopPropagation();
     if (this.disabled) return;
@@ -5651,11 +5699,11 @@
   // 合わせる。syncEndMonthToStart_の後に登録しているので、終了日の自動調整が
   // 終わった後の最新の値を見て描き直す。
   document.getElementById('f-start').addEventListener('change', function () {
-    formCalRangeStart = null;
+    formCalRangeStart = null; formCalMode = null;
     refreshFormMiniCalendar_();
   });
   document.getElementById('f-end').addEventListener('change', function () {
-    formCalRangeStart = null;
+    formCalRangeStart = null; formCalMode = null;
     refreshFormMiniCalendar_();
   });
   // 【2026/9/2追加】カテゴリ・機材名を選び直したとき、または開始日・終了日を
