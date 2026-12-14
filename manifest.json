@@ -1,6 +1,6 @@
 {
-  "name": "機材シート2026 モバイル",
-  "short_name": "機材シート",
+  "name": "機材シートアプリ2027",
+  "short_name": "機材シートアプリ2027",
   "description": "撮影機材の予約状況をスマホで確認・登録するアプリ",
   "start_url": "./index.html",
   "scope": "./",

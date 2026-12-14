@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>機材シート2026 モバイル</title>
+<title>機材シートアプリ2027</title>
+<meta name="apple-mobile-web-app-title" content="機材シートアプリ2027">
 <link rel="manifest" href="./manifest.json">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
@@ -124,9 +125,11 @@
     width: 28px; height: 28px; border-radius: 8px;
     box-shadow: 0 2px 6px rgba(0,0,0,0.28);
   }
+  /* 【2026/12/14変更】アプリ名を「機材シートアプリ2027」に変更。名前が長くなったので、右側の
+     ボタン（更新・設定）と重ならないよう文字を少し小さくし、折り返さないようにした。 */
   header h1 {
-    text-align: center;
-    font-size: 18px; margin: 0; font-weight: 800; letter-spacing: 0.2px;
+    text-align: center; white-space: nowrap;
+    font-size: 15px; margin: 0; font-weight: 800; letter-spacing: 0;
   }
   /* 【2026/8/27追加】通信中であることをアプリ全体で分かりやすくするための
      小さな回転スピナー。.inline-spinnerは一覧の空表示など各所で使い回す。
@@ -207,13 +210,14 @@
     box-shadow: 0 4px 10px rgba(67,97,238,0.35);
   }
 
-  /* 【2026/12/14変更】検索窓をタブのすぐ下に貼り付けた（一覧を下までスクロールしても、
+  /* 【2026/12/14変更】検索窓の帯は、白ではなく透明にして、作品名などの一覧と同じ背景
+     （設定した壁紙など）が見えるようにした。入力欄自体は、一覧のカードと同じ半透明の白。
+     検索窓をタブのすぐ下に貼り付けた（一覧を下までスクロールしても、
      すぐ検索窓を触れる・✕で全件表示に戻せる）。貼り付け位置（--tabs-h）はタブの高さに
      合わせてJSで測って指定する（ノッチのある機種では高さが違うため）。 */
   .search-bar {
     position: sticky; top: var(--tabs-h, 60px); z-index: 9;
-    padding: 8px 14px; background: rgba(255,255,255,0.86);
-    box-shadow: 0 2px 6px rgba(67,97,238,0.06);
+    padding: 8px 14px; background: transparent;
   }
   .search-field { position: relative; }
   .search-bar input { padding-right: 44px; }
@@ -1042,7 +1046,7 @@
            （icon-192.png）をヘッダーにも表示する。読み込みに失敗した場合は
            見た目が崩れないよう、その場で自分自身を非表示にする。 -->
       <img src="icon-192.png" alt="" class="header-logo" onerror="this.style.display='none';">
-      <h1>機材シート2026</h1>
+      <h1>機材シートアプリ2027</h1>
     </div>
     <!-- 【2026/8/29追加】期間重複の警告は、その時に出るポップ（バナー）が別の
          通知（保存完了メッセージなど）に上書きされて消えてしまうと、直しきれて
@@ -1369,7 +1373,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14q';
+  var APP_BUILD_VERSION = '2026-12-14r';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加】iPhoneがタップのクリックを取り消してしまう問題の補完 ----------
