@@ -991,22 +991,6 @@
     .gantt-nav-row .gantt-month-strip { flex: 1 1 auto; min-width: 0; padding: 4px 0; }
   }
 
-  /* 【2026/12/14修正】何回かタップしないと反応しない不具合の対策。
-     診断の結果、反応しないタップでは、iPhoneがタップの途中で出す「マウスが乗った」
-     イベント（mouseover/mousemove）までは届くのに、その後の「押した」「クリック」が
-     届いていなかった。iPhoneのSafariは、マウスが乗った直後に画面の見た目が動き出す
-     （CSSのtransition＝ボタンや一覧カードを押した瞬間に少し縮む動きなど）と、
-     「これはクリックではなくホバーの確認だった」と判断してクリックを取り消すことが
-     ある。指を離すのが速い（約0.1秒以内）軽いタップほど、この動きの最中にあたり
-     やすく、起きたり起きなかったりするため「何回かタップしないと進めない」ように
-     見えていた。タッチ操作の端末では、シートの開閉・確認ポップ以外のtransitionを
-     無効にして、この動き自体を起こさないようにする（押した瞬間の見た目の変化は
-     そのまま起きるが、なめらかに動かさず即座に切り替わる）。 */
-  @media (hover: none), (pointer: coarse) {
-    :not(.sheet):not(.sheet-overlay):not(.confirm-overlay):not(.confirm-dialog) {
-      transition: none !important;
-    }
-  }
 </style>
 </head>
 <body>
@@ -1332,7 +1316,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14j-diag';
+  var APP_BUILD_VERSION = '2026-12-14k';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加】iPhoneがタップのクリックを取り消してしまう問題の補完 ----------
@@ -1382,7 +1366,6 @@
         var el = document.elementFromPoint(cx, cy) || tap.target;
         if (!el || !el.isConnected || isFormControl(el)) return;
         swallowUntil = performance.now() + 1200;
-        if (typeof dbgLog_ === 'function') dbgLog_('補完click ' + (el.className && typeof el.className === 'string' ? el.className.split(' ')[0] : el.tagName));
         el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: cx, clientY: cy }));
       }, 120);
       tap.pending = true;
@@ -1403,133 +1386,6 @@
     }, true);
   })();
 
-  // ---------- 【2026/12/14追加・一時的な診断機能】タップが効かない時間の原因調べ ----------
-  // 画面左下に小さな黒いパネルを出し、次の3つを記録する（パネルはタップを邪魔しない）。
-  //   ・描画停止／JS停止: 画面の描き直しやJavaScriptが何ミリ秒止まったか
-  //   ・タップ遅延／タップ不発: 指を離してから反応（click）が来るまでの時間、または来なかったこと
-  //   ・通信／処理時間: データ取得にかかった時間と、届いたあとの処理にかかった時間
-  // 原因が分かったらこの機能ごと削除する。設定画面のバージョン表示を3回タップすると
-  // パネルの表示・非表示を切り替えられる。
-  var dbgStart_ = Date.now();
-  var dbgLines_ = [];
-  var dbgOn_ = true;
-  function dbgLog_(msg) {
-    var t = ((Date.now() - dbgStart_) / 1000).toFixed(1);
-    dbgLines_.push(t + 's ' + msg);
-    if (dbgLines_.length > 14) dbgLines_.shift();
-    var el = document.getElementById('dbg-panel');
-    if (el) { el.textContent = dbgLines_.join('\n'); el.style.display = dbgOn_ ? 'block' : 'none'; }
-  }
-  (function setupDbgMonitors_() {
-    var panel = document.createElement('div');
-    panel.id = 'dbg-panel';
-    panel.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:9999;max-width:96vw;' +
-      'background:rgba(0,0,0,0.78);color:#7CFC9A;font:10px/1.35 monospace;padding:4px 6px;' +
-      'border-radius:6px;white-space:pre-wrap;pointer-events:none;display:none;';
-    document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(panel); });
-    if (document.body) document.body.appendChild(panel);
-
-    var lastFrame = performance.now();
-    function frame(now) {
-      var gap = now - lastFrame;
-      if (gap > 120) dbgLog_('描画停止 ' + Math.round(gap) + 'ms');
-      lastFrame = now;
-      requestAnimationFrame(frame);
-    }
-    requestAnimationFrame(frame);
-
-    var lastTick = performance.now();
-    setInterval(function () {
-      var now = performance.now();
-      var drift = now - lastTick - 100;
-      if (drift > 250) dbgLog_('JS停止 ' + Math.round(drift) + 'ms');
-      lastTick = now;
-    }, 100);
-
-    // タップが「画面を指でなぞった（スクロール）」ではなく「その場で軽く押した」のに
-    // 反応（click）が来なかった場合だけを「タップ不発」として記録する。あわせて、
-    // 指を離す前に押した場所の部品が作り直されて消えていないか（isConnected）、
-    // 押した直前1秒間に画面の部品がいくつ作り直されたか（DOM変更）、iPhone側が
-    // タップをキャンセルしていないか（pointercancel／touchcancel）、スクロールが
-    // 同時に動いていないか、も一緒に残す。
-    var domChanges = 0, domChangeLog = [];
-    try {
-      new MutationObserver(function (list) {
-        var now = performance.now();
-        domChanges += list.length;
-        domChangeLog.push([now, list.length]);
-        while (domChangeLog.length && now - domChangeLog[0][0] > 1000) domChangeLog.shift();
-      }).observe(document.body || document.documentElement, { childList: true, subtree: true });
-    } catch (e) { /* 無視 */ }
-    function recentDomChanges() {
-      var now = performance.now(), n = 0;
-      domChangeLog.forEach(function (x) { if (now - x[0] <= 1000) n += x[1]; });
-      return n;
-    }
-    function describe(el) {
-      if (!el) return '?';
-      var cls = el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : '';
-      return (el.tagName || '').toLowerCase() + cls;
-    }
-    // 【診断v3】機内モードでも不発が起きたため、通信は原因ではないと分かった。タップごとに
-    // 「どのイベントが何ミリ秒後に届いたか」を並べて記録し、iPhoneがタップのどこまでを
-    // 届けて、どこで止めているのかを調べる（ts=touchstart, te=touchend, pd/pu=pointerdown/up,
-    // md/mu=mousedown/up, mv=mousemove/over, ck=click, sc=scroll, 括弧内は開始からのms）。
-    var tp = null, trace = [], lostTimer = null, lastTapName = '';
-    function tr(code) {
-      if (!tp) return;
-      trace.push(code + Math.round(performance.now() - tp.at));
-    }
-    ['touchstart', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'pointercancel',
-     'mousedown', 'mouseup', 'mousemove', 'mouseover', 'click', 'scroll'].forEach(function (type) {
-      var code = { touchstart: 'ts', touchend: 'te', touchcancel: 'tc', pointerdown: 'pd', pointerup: 'pu',
-                   pointercancel: 'pc', mousedown: 'md', mouseup: 'mu', mousemove: 'mv', mouseover: 'mo',
-                   click: 'ck', scroll: 'sc' }[type];
-      window.addEventListener(type, function (e) {
-        if (type === 'touchstart') {
-          var t = e.touches[0];
-          tp = { at: performance.now(), x: t.clientX, y: t.clientY, target: e.target,
-                 name: describe(e.target), domBefore: recentDomChanges(), moved: 0 };
-          trace = [];
-        }
-        if (type === 'touchmove') return;
-        tr(code);
-        if (type === 'click' && tp && lostTimer) {
-          // 不発と判定したあとに遅れてclickが届いた場合も記録する
-        }
-        if (type === 'click') {
-          var info = tp;
-          if (lostTimer) { clearTimeout(lostTimer); lostTimer = null; }
-          if (info) {
-            var d = performance.now() - info.at;
-            if (d > 250 && info.moved <= 10) dbgLog_('click遅れ ' + Math.round(d) + 'ms ' + info.name);
-          }
-          if (info && info.lostLogged) dbgLog_('→不発の後にclick到着 ' + info.name + ' ' + trace.join(' '));
-        }
-        if (type === 'touchend' && tp) {
-          var info2 = tp;
-          var held = performance.now() - info2.at;
-          if (info2.moved > 10 || held > 600) return;
-          if (lostTimer) clearTimeout(lostTimer);
-          lostTimer = setTimeout(function () {
-            lostTimer = null;
-            info2.lostLogged = true;
-            dbgLog_('不発 ' + info2.name + (info2.target && info2.target.isConnected ? '' : ' [部品消失]') +
-              ' ' + trace.join(' '));
-          }, 700);
-        }
-      }, true);
-    });
-    window.addEventListener('touchmove', function (e) {
-      if (!tp) return;
-      var t = e.touches[0];
-      tp.moved = Math.max(tp.moved, Math.abs(t.clientX - tp.x) + Math.abs(t.clientY - tp.y));
-    }, true);
-    document.addEventListener('visibilitychange', function () {
-      dbgLog_('画面 ' + document.visibilityState);
-    });
-    dbgLog_('診断開始 v' + 'build');
-  })();
   var settings = { url: '', token: '' };
   var bookings = [];
   // 【2026/8/27追加】「今、期間重複の可能性があると分かっている機材」の名前一覧。
@@ -1731,11 +1587,7 @@
       });
     }
     beginSync();
-    var dbgT0_ = performance.now();
-    return fetch(url).then(function (res) { return res.json(); }).then(function (r) {
-      dbgLog_('通信 ' + action + ' ' + Math.round(performance.now() - dbgT0_) + 'ms');
-      return r;
-    }).then(noteServerVersion_).finally(endSync);
+    return fetch(url).then(function (res) { return res.json(); }).then(noteServerVersion_).finally(endSync);
   }
 
   function apiPost(body) {
@@ -5575,8 +5427,6 @@
   function refreshAllData(silent) {
     if (!silent) showLoading('最新のデータを取得中...');
     return apiGet('initData', { sinceDays: 400 }).then(function (res) {
-      var dbgP0_ = performance.now();
-      setTimeout(function () { dbgLog_('initData受信後の処理 ' + Math.round(performance.now() - dbgP0_) + 'ms（待ち含む）'); }, 0);
       if (!silent) hideLoading();
       if (!res.ok) {
         markProjectListLoadFailed_();
@@ -5875,16 +5725,6 @@
 
   var versionHintEl = document.getElementById('app-version-hint');
   if (versionHintEl) versionHintEl.textContent = 'バージョン: ' + APP_BUILD_VERSION;
-  if (versionHintEl) {
-    var dbgTaps_ = 0, dbgTapTimer_ = null;
-    versionHintEl.addEventListener('click', function () {
-      dbgTaps_++;
-      clearTimeout(dbgTapTimer_);
-      dbgTapTimer_ = setTimeout(function () { dbgTaps_ = 0; }, 800);
-      if (dbgTaps_ >= 3) { dbgTaps_ = 0; dbgOn_ = !dbgOn_; dbgLog_('診断パネル ' + (dbgOn_ ? 'ON' : 'OFF')); }
-    });
-  }
-  dbgLog_('起動 v' + APP_BUILD_VERSION);
 
   loadBackgroundImage();
   loadSettings();
