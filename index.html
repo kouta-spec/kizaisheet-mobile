@@ -990,6 +990,23 @@
     .gantt-nav-row .gantt-nav { flex: 0 0 auto; padding: 4px 0; }
     .gantt-nav-row .gantt-month-strip { flex: 1 1 auto; min-width: 0; padding: 4px 0; }
   }
+
+  /* 【2026/12/14修正】何回かタップしないと反応しない不具合の対策。
+     診断の結果、反応しないタップでは、iPhoneがタップの途中で出す「マウスが乗った」
+     イベント（mouseover/mousemove）までは届くのに、その後の「押した」「クリック」が
+     届いていなかった。iPhoneのSafariは、マウスが乗った直後に画面の見た目が動き出す
+     （CSSのtransition＝ボタンや一覧カードを押した瞬間に少し縮む動きなど）と、
+     「これはクリックではなくホバーの確認だった」と判断してクリックを取り消すことが
+     ある。指を離すのが速い（約0.1秒以内）軽いタップほど、この動きの最中にあたり
+     やすく、起きたり起きなかったりするため「何回かタップしないと進めない」ように
+     見えていた。タッチ操作の端末では、シートの開閉・確認ポップ以外のtransitionを
+     無効にして、この動き自体を起こさないようにする（押した瞬間の見た目の変化は
+     そのまま起きるが、なめらかに動かさず即座に切り替わる）。 */
+  @media (hover: none), (pointer: coarse) {
+    :not(.sheet):not(.sheet-overlay):not(.confirm-overlay):not(.confirm-dialog) {
+      transition: none !important;
+    }
+  }
 </style>
 </head>
 <body>
@@ -1315,7 +1332,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14h-diag';
+  var APP_BUILD_VERSION = '2026-12-14i-diag';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加・一時的な診断機能】タップが効かない時間の原因調べ ----------
