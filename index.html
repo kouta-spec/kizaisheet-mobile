@@ -1391,7 +1391,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-20c';
+  var APP_BUILD_VERSION = '2026-12-20d';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加】iPhoneがタップのクリックを取り消してしまう問題の補完 ----------
@@ -6109,6 +6109,33 @@
     try {
       new MutationObserver(update).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
     } catch (e) { /* 無視 */ }
+
+    // 【2026/12/20追加(2)】iPhoneでは、body固定だけでは背景が動いてしまうことがあったため、
+    // シートを開いている間の指の動き(touchmove)そのものを止める。ただし、シート内の
+    // スクロールできる場所では、端(一番上で下へ／一番下で上へ)に達していない間は通す。
+    var startY = 0;
+    document.addEventListener('touchstart', function (e) {
+      if (e.touches && e.touches.length) startY = e.touches[0].clientY;
+    }, { passive: true, capture: true });
+    document.addEventListener('touchmove', function (e) {
+      if (!anySheetOpen()) return;
+      if (e.touches && e.touches.length > 1) return; // ピンチ等は触らない
+      var dy = (e.touches && e.touches.length ? e.touches[0].clientY : startY) - startY; // +は指が下へ(=内容は上へ戻る)
+      var node = e.target;
+      while (node && node !== document.body && node !== document.documentElement) {
+        if (node.nodeType === 1) {
+          var oy = window.getComputedStyle(node).overflowY;
+          if ((oy === 'auto' || oy === 'scroll') && node.scrollHeight > node.clientHeight + 1) {
+            var atTop = node.scrollTop <= 0;
+            var atBottom = node.scrollTop + node.clientHeight >= node.scrollHeight - 1;
+            if ((dy > 0 && atTop) || (dy < 0 && atBottom)) break; // 端で更に引っ張る → 止める
+            return; // 中で普通にスクロール → 通す
+          }
+        }
+        node = node.parentNode;
+      }
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false, capture: true });
   })();
 
   // 【2026/12/20追加】アプリ自体の新しいバージョンが公開されたら、画面の上に「新しいバージョンが
