@@ -773,7 +773,8 @@
   }
   /* 【2026/12/14追加】予約フォームや詳細シートが左右にも動いてしまう（横にずらせる）
      のを止める。シートの中では上下のスクロールだけにする。 */
-  .sheet { overflow-x: hidden; overscroll-behavior-x: none; }
+  .sheet { overflow-x: hidden; overscroll-behavior: contain; }
+  .sheet-overlay { overscroll-behavior: contain; }
   html { overflow-x: hidden; overscroll-behavior-x: none; }
   body { overflow-x: clip; }
   .sheet-overlay.show .sheet { transform: translateY(0); }
@@ -1390,7 +1391,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-20b';
+  var APP_BUILD_VERSION = '2026-12-20c';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加】iPhoneがタップのクリックを取り消してしまう問題の補完 ----------
@@ -6032,6 +6033,7 @@
   // 【2026/9/2追加】ヘッダーの「🔄」更新ボタン。パソコン側で機材シートを直接編集した
   // 内容を、アプリを立ち上げ直さずに取り込みたい、との要望に対応。
   document.getElementById('refresh-data-btn').addEventListener('click', function () {
+    checkForAppUpdate_(true); // アプリ自体の新しいバージョンも確認する
     if (!hasSettings()) return;
     refreshAllData(false);
   });
@@ -6074,6 +6076,84 @@
   // ため、ここでは閉じない。settings-overlayだけは、closeSettings自身が
   // 「未接続の状態では閉じさせない」処理を持っているため、そのまま呼び出せば
   // 自動的にその制約も守られる。
+  // 【2026/12/20追加】シート（作品詳細・予約フォームなど）を開いている間は、背景のページを
+  // 動かないように固定する。以前は、機材名の一覧をスライドしようとすると、シートの一番上・
+  // 一番下で指の動きが背景のページに伝わり、背景だけが動いて機材名をスライドできないこと
+  // があった（シートの外側の暗い部分をなぞったときも背景が動いた）。固定するのは、
+  // シートを開いている間だけで、閉じると元のスクロール位置に戻す。
+  (function setupBodyScrollLock_() {
+    var lockedY = null;
+    function anySheetOpen() {
+      return !!document.querySelector('.sheet-overlay.show, .confirm-overlay.show');
+    }
+    function update() {
+      var open = anySheetOpen();
+      var st = document.body.style;
+      if (open && lockedY === null) {
+        lockedY = window.pageYOffset || document.documentElement.scrollTop || 0;
+        st.position = 'fixed';
+        st.top = (-lockedY) + 'px';
+        st.left = '0';
+        st.right = '0';
+        st.width = '100%';
+      } else if (!open && lockedY !== null) {
+        st.position = '';
+        st.top = '';
+        st.left = '';
+        st.right = '';
+        st.width = '';
+        window.scrollTo(0, lockedY);
+        lockedY = null;
+      }
+    }
+    try {
+      new MutationObserver(update).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    } catch (e) { /* 無視 */ }
+  })();
+
+  // 【2026/12/20追加】アプリ自体の新しいバージョンが公開されたら、画面の上に「新しいバージョンが
+  // あります」と出して、ボタンで更新できるようにする。ホーム画面のアプリは、一度開くと前の画面の
+  // まま再開されることがあり、更新しても新しい画面に切り替わらないことがあったため。
+  // 起動の少しあと・アプリに戻ったとき・右上の更新ボタン（🔄）を押したときに確認する
+  // （起動・復帰のときは10分以内に確認済みなら省く）。
+  var lastAppUpdateCheckAt_ = 0;
+  function checkForAppUpdate_(force) {
+    var now = Date.now();
+    if (!force && now - lastAppUpdateCheckAt_ < 10 * 60 * 1000) return;
+    lastAppUpdateCheckAt_ = now;
+    if (!/^https?:/.test(location.protocol)) return;
+    fetch('./index.html', { cache: 'no-store' }).then(function (res) {
+      return res.ok ? res.text() : '';
+    }).then(function (text) {
+      var m = /APP_BUILD_VERSION = '([^']+)'/.exec(text || '');
+      if (!m || m[1] === APP_BUILD_VERSION) return;
+      showAppUpdateBanner_(m[1]);
+    }).catch(function () { /* オフラインなどは無視 */ });
+  }
+  function showAppUpdateBanner_(newVersion) {
+    var el = document.getElementById('status-banner');
+    clearBannerAutoHide_();
+    el.innerHTML = '';
+    var textEl = document.createElement('div');
+    textEl.textContent = '🆕 アプリの新しいバージョン（' + newVersion + '）があります。更新すると、新しい画面になります。';
+    el.appendChild(textEl);
+    var row = document.createElement('div');
+    row.className = 'banner-jump-row';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'banner-jump-btn';
+    btn.textContent = '今すぐ更新する';
+    btn.addEventListener('click', function () { location.reload(); });
+    row.appendChild(btn);
+    el.appendChild(row);
+    appendBannerCloseButton_(el);
+    el.className = 'show info';
+  }
+  window.addEventListener('load', function () { setTimeout(function () { checkForAppUpdate_(false); }, 4000); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') checkForAppUpdate_(false);
+  });
+
   function bindOverlayTapOutside_(overlayId, closeFn) {
     var overlay = document.getElementById(overlayId);
     if (!overlay) return;
