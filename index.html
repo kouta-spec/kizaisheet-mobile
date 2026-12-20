@@ -118,18 +118,18 @@
      .header-title-groupにして、中でロゴ画像とh1を横並びにする。 */
   .header-title-group {
     grid-column: 2; justify-self: center;
-    display: flex; align-items: center; gap: 8px;
+    display: flex; align-items: center; gap: 6px;
   }
   .header-logo {
     flex: 0 0 auto;
-    width: 28px; height: 28px; border-radius: 8px;
+    width: 24px; height: 24px; border-radius: 7px;
     box-shadow: 0 2px 6px rgba(0,0,0,0.28);
   }
   /* 【2026/12/14変更】アプリ名を「機材シートアプリ2027」に変更。名前が長くなったので、右側の
      ボタン（更新・設定）と重ならないよう文字を少し小さくし、折り返さないようにした。 */
   header h1 {
     text-align: center; white-space: nowrap;
-    font-size: 15px; margin: 0; font-weight: 800; letter-spacing: 0;
+    font-size: 13px; margin: 0; font-weight: 800; letter-spacing: 0;
   }
   /* 【2026/8/27追加】通信中であることをアプリ全体で分かりやすくするための
      小さな回転スピナー。.inline-spinnerは一覧の空表示など各所で使い回す。
@@ -855,6 +855,21 @@
     cursor: pointer; transition: transform 0.1s ease-out;
   }
   .btn:active { transform: scale(0.97); }
+  /* 【2026/12/20追加】作品詳細の一番上に置く「PDF出力」「閉じる」のバー。一覧をスクロールしても
+     シートの上端に貼り付いたままにする。PDF出力ボタンは、hidden属性（JSで切り替える）が効くよう
+     下の[hidden]の指定を併せて置く。PDF出力が隠れているときは「閉じる」が横幅いっぱいになる。 */
+  .project-detail-toolbar {
+    display: flex; gap: 10px; position: sticky; top: 0; z-index: 5;
+    padding: 4px 0 10px; margin: 0 0 6px;
+    background: #f6f7fb; /* シートの色になじませる（スクロールした一覧が透けないよう不透明にする） */
+    box-shadow: 0 6px 8px -6px rgba(67,97,238,0.18);
+  }
+  .project-pdf-btn { flex: 2; }
+  /* 作品詳細のシートだけ、上の余白（padding）を見出し側へ移す。こうすると「PDF出力／閉じる」のバーが、
+     スクロールしたときシートの一番上の端にぴったり貼り付き、バーの上に一覧の端がはみ出して見えない。 */
+  #project-detail-overlay .sheet { padding-top: 0; }
+  #project-detail-overlay .sheet-header { padding-top: 18px; }
+  .project-pdf-btn[hidden] { display: none; }
   .btn.primary { background: linear-gradient(135deg, var(--blue-dark), var(--blue)); color: white; box-shadow: 0 4px 12px rgba(67,97,238,0.3); }
   .btn.secondary { background: var(--tint); color: var(--text); }
   .btn:disabled { opacity: 0.5; }
@@ -1310,14 +1325,16 @@
       <h2 id="project-detail-title"></h2>
     </div>
     <div class="hint" id="project-detail-summary"></div>
-    <div id="project-detail-list" style="display:flex; flex-direction:column; gap:10px;"></div>
-    <div class="sheet-actions">
-      <!-- 【2026/9/4追加】作品詳細（機材一覧）のPDF出力。日をまたいだ重複選択シート
-           （dayPicker）と兼用しているオーバーレイなので、作品詳細のときだけ
-           JS側でこのボタンを表示する（openProjectDetailPdfBtnVisibility_参照）。 -->
-      <button class="btn secondary" id="project-detail-pdf-btn" type="button" hidden>PDF出力</button>
-      <button class="btn secondary" id="project-detail-close">閉じる</button>
+    <!-- 【2026/12/20変更】「PDF出力」と「閉じる」を、機材名一覧の一番上にまとめて置き、一覧を
+         スクロールしても画面の上に残るようにした（以前は両方とも一覧の一番下にあり、下まで
+         スクロールしないと押せなかった）。PDF出力は、日をまたいだ重複選択シート（dayPicker）と
+         兼用しているオーバーレイでは使わないので、作品詳細のときだけJS側で表示する
+         （setProjectDetailPdfButtonVisible_参照）。 -->
+    <div class="project-detail-toolbar" id="project-detail-toolbar">
+      <button class="btn secondary project-pdf-btn" id="project-detail-pdf-btn" type="button" hidden>📄 PDF出力</button>
+      <button class="btn secondary" id="project-detail-close" type="button">閉じる</button>
     </div>
+    <div id="project-detail-list" style="display:flex; flex-direction:column; gap:10px;"></div>
   </div>
 </div>
 
@@ -1373,7 +1390,7 @@
   // ここも書き換える。もし設定画面を開いてもこの表示が変わっていない場合は、
   // 貼り替え・保存・GitHub Pagesへの反映・スマホ側のキャッシュのどこかで
   // 最新版が反映されていない可能性が高い。
-  var APP_BUILD_VERSION = '2026-12-14r';
+  var APP_BUILD_VERSION = '2026-12-20b';
   var STORAGE_KEY = 'kizai_mobile_settings_v1';
 
   // ---------- 【2026/12/14追加】iPhoneがタップのクリックを取り消してしまう問題の補完 ----------
@@ -2324,13 +2341,15 @@
     if (btn) btn.hidden = !visible;
   }
 
-  // 【2026/9/4追加】作品詳細シートに表示している機材一覧を、印刷（スマホでは
-  // 「PDFとして保存」）できる形で出力する。金額は含めない（社外共有を想定）。
-  // jsPDF等のライブラリは日本語フォントの同梱が重く壊れやすいため使わず、
-  // ブラウザ標準の印刷機能（window.print）に日本語をそのまま描画させる方式にした。
-  // 別ウィンドウ（window.open）はホーム画面に追加したPWA（スタンドアロン表示）だと
-  // ブロックされたり挙動が不安定なことがあるため、非表示のiframeに出力用の
-  // HTMLを書き込み、そのiframeに対してprint()を呼ぶ方式にしている。
+  // 【2026/9/4追加・2026/12/20作り直し】作品詳細シートに表示している機材一覧を、PDFにして
+  // 出力する。金額は含めない（社外共有を想定）。
+  // 【2026/12/20変更】以前は、非表示のiframeに表を書き込んで window.print()（印刷ダイアログ）を
+  // 呼ぶ方式だったが、ホーム画面に追加したアプリ（iPhoneのスタンドアロン表示）では印刷
+  // ダイアログが出ず、「PDF出力を押しても何も起きない」状態になっていた。そこで、画面上で
+  // 表を画像として描き、それをページごとにPDFへ包んでファイルにする方式に変えた
+  // （ライブラリは使わない）。できたPDFは、iPhoneの共有シート（ファイルに保存・AirDrop・
+  // メール・LINEなど）から好きな場所へ渡せる。共有に対応していない環境では、ダウンロードに
+  // 切り替わり、それも失敗したときだけ、従来の印刷方式を使う。
   function exportProjectEquipmentPdf_(projectName, items) {
     if (!items || items.length === 0) {
       showBanner('出力する機材がありません', 'error');
@@ -2338,22 +2357,15 @@
     }
 
     var grouping = groupItemsByCategory_(items);
-    var rowsHtml = '';
+    var tableRows = []; // {kind:'cat', text} または {kind:'row', cells:[機材名, 数量, 期間, 発注先, 備考]}
     grouping.groupOrder.forEach(function (cat) {
       var group = grouping.grouped[cat];
-      if (cat) {
-        rowsHtml += '<tr class="cat-row"><td colspan="5">' + escapeHtml(cat) + '（' + group.length + '件）</td></tr>';
-      }
+      if (cat) tableRows.push({ kind: 'cat', text: cat + '（' + group.length + '件）' });
       group.forEach(function (b) {
         var period = (b.startDate || '') + (b.startDate || b.endDate ? '〜' : '') + (b.endDate || '');
-        rowsHtml +=
-          '<tr>' +
-            '<td>' + escapeHtml(b.equipment || '') + '</td>' +
-            '<td>' + escapeHtml(b.quantity ? String(b.quantity) : '') + '</td>' +
-            '<td>' + escapeHtml(period) + '</td>' +
-            '<td>' + escapeHtml(b.supplier || '') + '</td>' +
-            '<td>' + escapeHtml(b.note || '') + '</td>' +
-          '</tr>';
+        tableRows.push({ kind: 'row', cells: [
+          b.equipment || '', b.quantity ? String(b.quantity) : '', period, b.supplier || '', b.note || ''
+        ] });
       });
     });
 
@@ -2361,6 +2373,236 @@
     var printedAt = formatDateStr(now) + ' ' +
       String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
 
+    try {
+      var bytes = buildEquipmentPdfBytes_(projectName, tableRows, items.length, printedAt);
+      deliverPdfFile_(bytes, projectName);
+      return;
+    } catch (err) {
+      // PDFを作れなかったときだけ、従来の印刷方式に切り替える
+    }
+    printEquipmentListFallback_(projectName, tableRows, items.length, printedAt);
+  }
+
+  // 機材一覧の表を、A4縦・ページごとの画像（JPEG）に描き、1つのPDFにまとめて返す（Uint8Array）。
+  function buildEquipmentPdfBytes_(projectName, tableRows, itemCount, printedAt) {
+    var PAGE_W = 1240, PAGE_H = 1754, MARGIN = 70;          // A4 を150dpiで描く大きさ（px）
+    var FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans JP",sans-serif';
+    var FONT_SIZE = 22, LINE_H = 31, PAD_X = 10, PAD_Y = 8, HEADER_H = 50, TITLE_BLOCK_H = 120, FOOTER_H = 40;
+    var COLS = [
+      { title: '機材名', w: 330 }, { title: '数量', w: 60 }, { title: '期間', w: 340 },
+      { title: '発注先', w: 150 }, { title: '備考', w: 220 }
+    ];
+    var tableW = COLS.reduce(function (sum, c) { return sum + c.w; }, 0);
+
+    var measureCanvas = document.createElement('canvas');
+    var mctx = measureCanvas.getContext('2d');
+    if (!mctx) throw new Error('canvas not supported');
+    mctx.font = FONT_SIZE + 'px ' + FONT;
+
+    // 文字を、列の幅に収まるように折り返す（日本語もそのまま1文字ずつ区切れる）
+    function wrapText(text, maxW) {
+      var lines = [];
+      String(text).split('\n').forEach(function (para) {
+        var cur = '';
+        for (var i = 0; i < para.length; i++) {
+          var test = cur + para[i];
+          if (cur && mctx.measureText(test).width > maxW) { lines.push(cur); cur = para[i]; }
+          else cur = test;
+        }
+        lines.push(cur);
+      });
+      return lines;
+    }
+
+    // 1) 各行の高さを計算する
+    var laid = tableRows.map(function (r) {
+      if (r.kind === 'cat') return { r: r, h: LINE_H + PAD_Y * 2 };
+      var cellLines = r.cells.map(function (t, i) { return wrapText(t, COLS[i].w - PAD_X * 2); });
+      var maxLines = cellLines.reduce(function (m, l) { return Math.max(m, l.length); }, 1);
+      return { r: r, cellLines: cellLines, h: maxLines * LINE_H + PAD_Y * 2 };
+    });
+
+    // 2) ページに割り振る（カテゴリ見出しだけがページの最後に残らないようにする）
+    var bottomLimit = PAGE_H - MARGIN - FOOTER_H;
+    var pages = [[]];
+    var y = MARGIN + TITLE_BLOCK_H + HEADER_H;
+    laid.forEach(function (row, idx) {
+      var need = row.h;
+      if (row.r.kind === 'cat' && laid[idx + 1]) need += laid[idx + 1].h;
+      if (y + need > bottomLimit && pages[pages.length - 1].length > 0) {
+        pages.push([]);
+        y = MARGIN + HEADER_H;
+      }
+      row.y = y;
+      pages[pages.length - 1].push(row);
+      y += row.h;
+    });
+
+    // 3) ページごとに描いて、JPEGにする
+    var jpegPages = pages.map(function (rowsOnPage, pageIndex) {
+      var canvas = document.createElement('canvas');
+      canvas.width = PAGE_W;
+      canvas.height = PAGE_H;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+      ctx.textBaseline = 'top';
+      var x0 = MARGIN;
+      var headerY;
+      if (pageIndex === 0) {
+        ctx.fillStyle = '#222222';
+        ctx.font = 'bold 38px ' + FONT;
+        ctx.fillText(projectName + ' 機材一覧', x0, MARGIN, tableW);
+        ctx.fillStyle = '#666666';
+        ctx.font = '22px ' + FONT;
+        ctx.fillText('出力日時: ' + printedAt + '　件数: ' + itemCount + '件', x0, MARGIN + 62);
+        headerY = MARGIN + TITLE_BLOCK_H;
+      } else {
+        headerY = MARGIN;
+      }
+      // 表の見出し行
+      ctx.fillStyle = '#f0f0f0';
+      ctx.fillRect(x0, headerY, tableW, HEADER_H);
+      ctx.strokeStyle = '#bbbbbb';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x0, headerY, tableW, HEADER_H);
+      ctx.fillStyle = '#222222';
+      ctx.font = 'bold ' + FONT_SIZE + 'px ' + FONT;
+      var cx = x0;
+      COLS.forEach(function (c) {
+        ctx.fillText(c.title, cx + PAD_X, headerY + (HEADER_H - FONT_SIZE) / 2 - 2);
+        cx += c.w;
+        if (cx < x0 + tableW) { ctx.beginPath(); ctx.moveTo(cx, headerY); ctx.lineTo(cx, headerY + HEADER_H); ctx.stroke(); }
+      });
+      // 本体の行
+      rowsOnPage.forEach(function (row) {
+        if (row.r.kind === 'cat') {
+          ctx.fillStyle = '#e8eaed';
+          ctx.fillRect(x0, row.y, tableW, row.h);
+          ctx.strokeRect(x0, row.y, tableW, row.h);
+          ctx.fillStyle = '#222222';
+          ctx.font = 'bold ' + FONT_SIZE + 'px ' + FONT;
+          ctx.fillText(row.r.text, x0 + PAD_X, row.y + PAD_Y);
+          return;
+        }
+        ctx.strokeRect(x0, row.y, tableW, row.h);
+        ctx.fillStyle = '#222222';
+        ctx.font = FONT_SIZE + 'px ' + FONT;
+        var colX = x0;
+        COLS.forEach(function (c, ci) {
+          row.cellLines[ci].forEach(function (line, li) {
+            ctx.fillText(line, colX + PAD_X, row.y + PAD_Y + li * LINE_H);
+          });
+          colX += c.w;
+          if (colX < x0 + tableW) { ctx.beginPath(); ctx.moveTo(colX, row.y); ctx.lineTo(colX, row.y + row.h); ctx.stroke(); }
+        });
+      });
+      // ページ番号
+      ctx.fillStyle = '#888888';
+      ctx.font = '20px ' + FONT;
+      var label = (pageIndex + 1) + ' / ' + pages.length;
+      ctx.fillText(label, PAGE_W - MARGIN - ctx.measureText(label).width, PAGE_H - MARGIN - 6);
+
+      var dataUrl = canvas.toDataURL('image/jpeg', 0.92);
+      var base64 = dataUrl.split(',')[1];
+      var bin = atob(base64);
+      var arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return { bytes: arr, w: PAGE_W, h: PAGE_H };
+    });
+
+    return assemblePdfFromJpegs_(jpegPages);
+  }
+
+  // JPEG画像（1ページ1枚）を並べた、最小構成のPDFを組み立てる。
+  function assemblePdfFromJpegs_(jpegPages) {
+    var chunks = [], offset = 0, objOffsets = {};
+    function ascii(str) {
+      var a = new Uint8Array(str.length);
+      for (var i = 0; i < str.length; i++) a[i] = str.charCodeAt(i) & 0xff;
+      return a;
+    }
+    function push(data) {
+      if (typeof data === 'string') data = ascii(data);
+      chunks.push(data);
+      offset += data.length;
+    }
+    function beginObj(n) { objOffsets[n] = offset; push(n + ' 0 obj\n'); }
+    var W = 595.28, H = 841.89; // A4（pt）
+    var count = jpegPages.length;
+    var totalObjs = 2 + count * 3;
+
+    push('%PDF-1.4\n');
+    push(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
+    beginObj(1); push('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    var kids = [];
+    for (var i = 0; i < count; i++) kids.push((3 + i * 3) + ' 0 R');
+    beginObj(2); push('<< /Type /Pages /Kids [' + kids.join(' ') + '] /Count ' + count + ' >>\nendobj\n');
+    jpegPages.forEach(function (pg, i) {
+      var pageObj = 3 + i * 3, imgObj = 4 + i * 3, contentObj = 5 + i * 3;
+      beginObj(pageObj);
+      push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + W + ' ' + H + '] /Resources << /XObject << /Im0 ' + imgObj +
+        ' 0 R >> >> /Contents ' + contentObj + ' 0 R >>\nendobj\n');
+      beginObj(imgObj);
+      push('<< /Type /XObject /Subtype /Image /Width ' + pg.w + ' /Height ' + pg.h +
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + pg.bytes.length + ' >>\nstream\n');
+      push(pg.bytes);
+      push('\nendstream\nendobj\n');
+      var content = 'q ' + W + ' 0 0 ' + H + ' 0 0 cm /Im0 Do Q';
+      beginObj(contentObj);
+      push('<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream\nendobj\n');
+    });
+    var xrefPos = offset;
+    var xref = 'xref\n0 ' + (totalObjs + 1) + '\n0000000000 65535 f \n';
+    for (var n = 1; n <= totalObjs; n++) {
+      xref += String(objOffsets[n]).padStart(10, '0') + ' 00000 n \n';
+    }
+    push(xref);
+    push('trailer\n<< /Size ' + (totalObjs + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefPos + '\n%%EOF\n');
+
+    var out = new Uint8Array(offset), pos = 0;
+    chunks.forEach(function (c) { out.set(c, pos); pos += c.length; });
+    return out;
+  }
+
+  // できたPDFを渡す。iPhoneなどは「共有シート」（ファイルに保存・AirDrop・メール等）、
+  // 共有に対応していない環境ではダウンロードにする。
+  function deliverPdfFile_(bytes, projectName) {
+    var safeName = String(projectName).replace(/[\\\/:*?"<>|\s]+/g, '_').slice(0, 60) || '作品';
+    var fileName = safeName + '_機材一覧.pdf';
+    var blob = new Blob([bytes], { type: 'application/pdf' });
+    function downloadIt() {
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    }
+    var file = null;
+    try { file = new File([blob], fileName, { type: 'application/pdf' }); } catch (e) { file = null; }
+    if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+      navigator.share({ files: [file], title: fileName }).catch(function (err) {
+        if (err && err.name === 'AbortError') return; // 共有画面を閉じただけ
+        downloadIt();
+      });
+      return;
+    }
+    downloadIt();
+  }
+
+  // 最後の手段：従来の印刷方式（非表示のiframeに表を書き、window.print()を呼ぶ）。
+  function printEquipmentListFallback_(projectName, tableRows, itemCount, printedAt) {
+    var rowsHtml = '';
+    tableRows.forEach(function (r) {
+      if (r.kind === 'cat') {
+        rowsHtml += '<tr class="cat-row"><td colspan="5">' + escapeHtml(r.text) + '</td></tr>';
+      } else {
+        rowsHtml += '<tr>' + r.cells.map(function (c) { return '<td>' + escapeHtml(c) + '</td>'; }).join('') + '</tr>';
+      }
+    });
     var html =
       '<!DOCTYPE html><html><head><meta charset="utf-8">' +
       '<title>' + escapeHtml(projectName) + ' 機材一覧</title>' +
@@ -2375,7 +2617,7 @@
         '@media print { body{padding:0;} }' +
       '</style></head><body>' +
       '<h1>' + escapeHtml(projectName) + ' 機材一覧</h1>' +
-      '<div class="meta">出力日時: ' + printedAt + '　件数: ' + items.length + '件</div>' +
+      '<div class="meta">出力日時: ' + printedAt + '　件数: ' + itemCount + '件</div>' +
       '<table><thead><tr><th>機材名</th><th>数量</th><th>期間</th><th>発注先</th><th>備考</th></tr></thead>' +
       '<tbody>' + rowsHtml + '</tbody></table>' +
       '</body></html>';
@@ -2396,9 +2638,6 @@
     doc.open();
     doc.write(html);
     doc.close();
-
-    // 書き込み直後だとレイアウトが完了していないことがあるため、少し待ってから
-    // 印刷ダイアログを開く（スマホでは、印刷ダイアログの中で「PDFとして保存」を選ぶ）。
     setTimeout(function () {
       try {
         iframe.contentWindow.focus();

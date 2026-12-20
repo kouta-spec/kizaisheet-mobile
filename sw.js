@@ -7,7 +7,7 @@
 // index.htmlを更新したときは、下のCACHE_NAMEの番号を1つ上げること
 // （古いキャッシュが破棄され、端末が新しい画面を取りに行く）。
 // 過去の変更履歴はgitの履歴（git log）で確認できる。
-const CACHE_NAME = 'kizai-mobile-v52';
+const CACHE_NAME = 'kizai-mobile-v54';
 const APP_SHELL = [
   './',
   './index.html',
